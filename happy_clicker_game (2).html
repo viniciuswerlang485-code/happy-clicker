@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Happy Clicker ULTRA MAX 👑</title>
+<style>
+body { font-family: Arial; text-align:center; background:#0f172a; color:white; overflow:hidden; }
+#menu { position:fixed; inset:0; background:#020617; display:flex; flex-direction:column; justify-content:center; align-items:center; }
+#menu button { font-size:42px; padding:22px 70px; border-radius:16px; cursor:pointer; }
+#clicker { font-size:100px; cursor:pointer; transition: transform .1s; }
+#clicker:active { transform: scale(1.2); }
+#panels { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.box { margin-top:14px; padding:14px; background:#1e293b; border-radius:12px; }
+.upgrade { margin:6px; padding:10px; background:#334155; cursor:pointer; border-radius:10px; }
+.progress { width:320px; height:20px; background:#334155; border-radius:10px; margin:10px auto; overflow:hidden; }
+.bar { height:100%; background:#22c55e; width:0%; }
+.bossbar { width:320px; height:16px; background:#3f3f46; border-radius:10px; margin:6px auto; overflow:hidden; }
+.bosshp { height:100%; background:#ef4444; width:0%; }
+.floating { position:absolute; font-size:20px; animation: floatUp 1s ease-out forwards; }
+.popup { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#22c55e; padding:10px 20px; border-radius:10px; animation: fadeOut 2s forwards; }
+button:disabled { opacity:.5; cursor:not-allowed; }
+@keyframes floatUp { from { opacity:1; transform: translateY(0);} to { opacity:0; transform: translateY(-50px);} }
+@keyframes fadeOut { 0%{opacity:1;} 80%{opacity:1;} 100%{opacity:0;} }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <h1>Happy Clicker 👑</h1>
+  <button onclick="startGame()">▶ JOGAR</button>
+</div>
+
+<h1>Happy Clicker ULTRA MAX 👑</h1>
+<div id="clicker">😊</div>
+<div id="score"></div>
+<div id="stats"></div>
+
+<div class="progress"><div id="bar" class="bar"></div></div>
+<div id="next"></div>
+
+<div class="bossbar"><div id="bosshp" class="bosshp"></div></div>
+<div id="bossTxt"></div>
+
+<div>
+  <button onclick="prestige()">🔁 Prestígio</button>
+  <button onclick="spawnBoss()">👾 Boss</button>
+  <button id="lootBtn" onclick="lootBox()">🎁 Caixa</button>
+  <button onclick="toggleAutoBuy()">🤖 Auto-Compra: <span id="ab">OFF</span></button>
+</div>
+
+<div id="panels">
+  <div class="box">
+    <h3>Loja</h3>
+    <div id="u1" class="upgrade" onclick="buy('power')"></div>
+    <div id="u2" class="upgrade" onclick="buy('auto')"></div>
+    <div id="u3" class="upgrade" onclick="buy('mega')"></div>
+  </div>
+  <div class="box">
+    <h3>🏆 Conquistas</h3>
+    <div id="achList"></div>
+  </div>
+  <div class="box">
+    <h3>🎨 Skins</h3>
+    <div class="upgrade" onclick="setSkin('default')">😊 Default</div>
+    <div class="upgrade" onclick="setSkin('neon')">🌈 Neon</div>
+    <div class="upgrade" onclick="setSkin('dark')">🌑 Dark</div>
+  </div>
+</div>
+
+<script>
+let save = JSON.parse(localStorage.getItem('save'))||{};
+
+let score = save.score||0;
+let power = save.power||1;
+let auto = save.auto||0;
+let mega = save.mega||0;
+let mult = save.mult||1;
+let prestigeBonus = save.prestigeBonus||1;
+let unlocked = save.unlocked||[];
+let skin = save.skin||'default';
+let autoBuy = save.autoBuy||false;
+
+let bossHP = 0, bossMax = 0, bossType='none';
+let lootCooldown = 0, lootBase = save.lootBase||10;
+
+const levels=[200,500,1000,5000,10000,20000,50000,100000,200000,500000,1000000];
+const achievementData=[
+ {id:'100',name:'Iniciante',req:()=>score>=100,reward:()=>mult+=0.2},
+ {id:'1000',name:'Pro',req:()=>score>=1000,reward:()=>mult+=0.3},
+ {id:'5000',name:'Rico',req:()=>score>=5000,reward:()=>power+=2},
+ {id:'10000',name:'Milionário',req:()=>score>=10000,reward:()=>prestigeBonus+=0.2},
+ {id:'boss',name:'Caçador de Boss',req:()=>kills>=5,reward:()=>mult+=1}
+];
+let kills = save.kills||0;
+
+let costs={power:10,auto:50,mega:200};
+
+const clicker=document.getElementById('clicker');
+const scoreEl=document.getElementById('score');
+const statsEl=document.getElementById('stats');
+const achList=document.getElementById('achList');
+const lootBtn=document.getElementById('lootBtn');
+
+function startGame(){ document.getElementById('menu').style.display='none'; }
+function saveGame(){ localStorage.setItem('save',JSON.stringify({score,power,auto,mega,mult,prestigeBonus,unlocked,skin,autoBuy,lootBase,kills})); }
+function popup(t){ const e=document.createElement('div'); e.className='popup'; e.innerText=t; document.body.appendChild(e); setTimeout(()=>e.remove(),2000); }
+function float(t,x,y){ const e=document.createElement('div'); e.className='floating'; e.innerText=t; e.style.left=x+'px'; e.style.top=y+'px'; document.body.appendChild(e); setTimeout(()=>e.remove(),1000); }
+
+function gain(){ return (power+mega*5)*mult*prestigeBonus; }
+function click(e){ const g=gain(); score+=g; if(bossHP>0){ bossHP-=g; if(bossHP<=0){ kills++; if(bossType==='legendary'){ popup('🔥 LENDÁRIO derrotado!'); score+=10000; mult+=2; power+=5; } else if(bossType==='alien'){ popup('👽 Alien derrotado!'); score+=5000; auto+=2; } else { popup('👾 Boss derrotado!'); score+=2000; mult+=0.5; } bossHP=0; bossType='none'; } }
+ float('+'+Math.floor(g), e?.clientX||200, e?.clientY||200); update(); }
+clicker.onclick=click;
+let spacePressed=false;
+window.addEventListener('keydown',e=>{ if(e.code==='Space'&&!spacePressed){ spacePressed=true; click(); }});
+window.addEventListener('keyup',e=>{ if(e.code==='Space') spacePressed=false; });
+
+function buy(t){ if(score<costs[t]) return; score-=costs[t]; if(t==='power') power++; if(t==='auto') auto++; if(t==='mega') mega++; costs[t]=Math.floor(costs[t]*1.5); update(); }
+function toggleAutoBuy(){ autoBuy=!autoBuy; document.getElementById('ab').innerText=autoBuy?'ON':'OFF'; update(); }
+
+function prestige(){ if(score<10000) return alert('Precisa de 10k!'); prestigeBonus+=0.5; score=0; power=1; auto=0; mega=0; update(); }
+
+function spawnBoss(){ const r=Math.random(); if(r<0.15){ bossType='legendary'; bossHP=bossMax=score*5+5000; popup('🔥 LENDÁRIO!'); }
+ else if(r<0.35){ bossType='alien'; bossHP=bossMax=score*3+2000; popup('👽 Alien!'); }
+ else { bossType='normal'; bossHP=bossMax=score*2+500; popup('👾 Boss!'); } update(); }
+
+function lootBox(){ if(lootCooldown>0) return; const r=Math.random(); if(r<0.3){ score+=500; popup('💰 +500'); }
+ else if(r<0.6){ power+=2; popup('💪 +2'); }
+ else { mult+=0.5; popup('⚡ x!'); }
+ lootBase+=2; lootCooldown=lootBase; update(); }
+
+function setSkin(s){ skin=s; document.body.style.background = s==='neon'?'linear-gradient(45deg,#0f172a,#22c55e)': s==='dark'?'#020617':'#0f172a'; }
+
+function checkAchievements(){ achievementData.forEach(a=>{ if(a.req()&&!unlocked.includes(a.id)){ unlocked.push(a.id); a.reward(); popup('🏆 '+a.name); } }); }
+
+function updateProgress(){ let next=levels.find(l=>score<l)||levels[levels.length-1]; let prev=0; for(let l of levels){ if(score>=l) prev=l; } let p=((score-prev)/(next-prev))*100; document.getElementById('bar').style.width=p+'%'; document.getElementById('next').innerText='Próximo: '+next; }
+
+function updateBossUI(){ const hp=document.getElementById('bosshp'); const txt=document.getElementById('bossTxt'); if(bossHP>0){ hp.style.width=(bossHP/bossMax*100)+'%'; txt.innerText=`${bossType.toUpperCase()} HP: ${Math.floor(bossHP)}`; clicker.textContent = bossType==='legendary'?'🔥': bossType==='alien'?'👽':'👾'; } else { hp.style.width='0%'; txt.innerText='Sem boss'; }
+}
+
+function update(){ document.getElementById('u1').innerText=`💪 +1 Poder (${costs.power})`; document.getElementById('u2').innerText=`🤖 Auto (${costs.auto})`; document.getElementById('u3').innerText=`🔥 Mega (${costs.mega})`;
+ if(bossHP===0){ if(score>=1000000) clicker.textContent='🌌'; else if(score>=500000) clicker.textContent='🐉'; else if(score>=200000) clicker.textContent='💀'; else if(score>=100000) clicker.textContent='👽'; else if(score>=50000) clicker.textContent='🤖'; else if(score>=20000) clicker.textContent='🔥'; else if(score>=10000) clicker.textContent='😈'; else if(score>=5000) clicker.textContent='👑'; else if(score>=1000) clicker.textContent='🤯'; else if(score>=500) clicker.textContent='😎'; else if(score>=200) clicker.textContent='😐'; else clicker.textContent='😊'; }
+ updateBossUI();
+ if(lootCooldown>0){ lootBtn.disabled=true; lootBtn.innerText=`⏳ Caixa (${lootCooldown})`; } else { lootBtn.disabled=false; lootBtn.innerText='🎁 Caixa'; }
+ checkAchievements(); updateProgress();
+ scoreEl.innerText='Pontos: '+Math.floor(score);
+ statsEl.innerText=`Power:${power} Auto:${auto}/s Multi:x${mult.toFixed(1)} Prestígio:x${prestigeBonus.toFixed(1)} Kills:${kills}`;
+ achList.innerHTML = unlocked.map(id=> '🏆 '+(achievementData.find(x=>x.id===id)?.name||id)).join('<br>');
+ saveGame(); }
+
+setInterval(()=>{ score+=auto*prestigeBonus; if(lootCooldown>0) lootCooldown--; if(autoBuy){ if(score>=costs.power) buy('power'); if(score>=costs.auto) buy('auto'); if(score>=costs.mega) buy('mega'); }
+ if(Math.random()<0.1 && bossHP===0) spawnBoss(); update(); },1000);
+setInterval(()=>{ if(Math.random()<0.3){ let b=Math.floor(score*0.1); score+=b; float('BONUS +'+b, innerWidth/2,200);} },5000);
+
+setSkin(skin);
+update();
+</script>
+</body>
+</html>
